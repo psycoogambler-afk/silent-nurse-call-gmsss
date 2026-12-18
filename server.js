@@ -140,4 +140,5 @@ app.get('/api/logs', (req, res) => res.json(auditLogs.slice(0, 200)));
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-app.listen(PORT, () => console.log(`Silent Nurse Call System running on port ${PORT}`));
+console.log(`[startup] Starting Silent Nurse Call System (PORT=${PORT}, NODE=${process.version})`);
+app.listen(PORT, '0.0.0.0', () => console.log(`Silent Nurse Call System running on 0.0.0.0:${PORT}`));
