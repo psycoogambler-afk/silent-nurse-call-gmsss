@@ -1,0 +1,16 @@
+{
+  "name": "silent-nurse-call-gmsss",
+  "version": "1.0.0",
+  "description": "AI Facial-Gesture Silent Nurse Call System (System Cam + ESP32-CAM) with Nurse Mobile Ring & Hospital Portal — GMSSS Chota Samdong, Soreng, Sikkim",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

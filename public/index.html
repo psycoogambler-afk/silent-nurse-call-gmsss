@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Silent Nurse Call System — GMSSS Chota Samdong, Soreng, Sikkim</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background:
+        radial-gradient(circle at 12% 15%, rgba(20, 184, 166, 0.18), transparent 40%),
+        radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.20), transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(14, 165, 233, 0.14), transparent 48%),
+        #050b14;
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    @keyframes ring-shake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      15% { transform: rotate(-10deg) scale(1.04); }
+      30% { transform: rotate(10deg) scale(1.04); }
+      45% { transform: rotate(-8deg) scale(1.02); }
+      60% { transform: rotate(8deg) scale(1.02); }
+      75% { transform: rotate(-4deg); }
+    }
+    .ringing-icon { animation: ring-shake 0.9s infinite; display: inline-block; }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.65); }
+      70% { box-shadow: 0 0 0 18px rgba(20, 184, 166, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0); }
+    }
+    .ring-glow { animation: pulse-ring 1.5s infinite; }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #0d9488, #0284c7);
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(13, 148, 136, 0.35);
+    }
+  </style>
+</head>
+<body class="text-slate-100 flex flex-col font-sans">
+
+  <!-- Header -->
+  <header class="glass border-b border-teal-500/20 px-6 py-4 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-400 to-indigo-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg">
+        🏥
+      </div>
+      <div>
+        <h1 class="text-lg md:text-2xl font-bold bg-gradient-to-r from-teal-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent">
+          Silent Nurse Call System
+        </h1>
+        <p class="text-[11px] text-slate-400">GMSSS Chota Samdong, Soreng, Sikkim • System Cam AI &amp; ESP32-CAM</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2.5">
+      <button id="enableRingBtn" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-bold shadow-lg ring-glow">
+        🔔 Enable Nurse Phone Ring
+      </button>
+      <button id="stopRingBtn" class="hidden px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold">
+        ⏹ Stop Ringing
+      </button>
+      <button id="notifyPermBtn" class="px-3 py-2 rounded-xl glass border border-slate-700 hover:border-teal-500/60 text-xs font-semibold">
+        📱 Push Alerts
+      </button>
+    </div>
+  </header>
+
+  <!-- Navigation Tabs -->
+  <nav class="glass border-b border-slate-800/80 px-6 py-2.5 flex flex-wrap gap-2">
+    <button class="tab-btn active px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition" data-tab="monitor">Live AI Monitor</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/70 transition" data-tab="beds">Hospital Bed View</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/70 transition" data-tab="portal">Nurse &amp; Patient Portal</button>
+    <button class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800/70 transition" data-tab="logs">Audit Logs</button>
+  </nav>
+
+  <!-- Incoming Nurse Mobile Ring Modal -->
+  <div id="incomingCallModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass border-2 border-rose-500/80 rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-20 h-20 mx-auto rounded-full bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-4xl ringing-icon">
+        📞
+      </div>
+      <div>
+        <span id="modalPriority" class="px-3 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider">EMERGENCY</span>
+        <h3 id="modalTitle" class="text-xl font-bold text-white mt-2">Need Assistance</h3>
+        <p id="modalBed" class="text-sm text-teal-300 font-medium mt-1">Bed 101 - General Ward A</p>
+        <p id="modalPatient" class="text-xs text-slate-300 mt-0.5">Patient: Ramesh Subba • Nurse: Pema Sherpa</p>
+        <p id="modalConfidence" class="text-[11px] text-slate-400 mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button id="modalAckBtn" class="py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
+          ✓ Acknowledge
+        </button>
+        <button id="modalSilenceBtn" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-600">
+          🔇 Silence Ring
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <main class="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+
+    <!-- TAB 1: Live AI Monitor -->
+    <section id="tab-monitor" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass border border-teal-500/20 rounded-3xl p-5 space-y-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">Live Camera &amp; AI Monitor</h2>
+            <p class="text-[11px] text-slate-400">Choose between <b>System Cam (AI)</b> or <b>ESP32-CAM</b> stream</p>
+          </div>
+          <div class="flex gap-2">
+            <button id="startWebcamBtn" class="px-3.5 py-2 bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-xl text-xs font-bold">Start Webcam</button>
+            <button id="stopCameraBtn" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs font-semibold">Stop</button>
+          </div>
+        </div>
+
+        <!-- Dual Camera Source Switcher -->
+        <div class="flex flex-wrap items-center gap-2 bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+          <span class="text-xs text-slate-400">Camera Source:</span>
+          <button type="button" id="modeWebcamBtn" class="px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold">
+            System Cam (AI)
+          </button>
+          <button type="button" id="modeEspBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">
+            ESP32-CAM
+          </button>
+          <input id="espStreamInput" type="text" placeholder="http://<ESP-IP>:81/stream"
+            class="hidden flex-1 min-w-[180px] bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-indigo-400" />
+          <button type="button" id="connectEspBtn" class="hidden px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+            Connect
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2 items-center bg-slate-950/70 border border-slate-800 rounded-2xl p-3">
+          <label class="text-xs text-slate-400 whitespace-nowrap">Monitoring Bed:</label>
+          <select id="activeBedSelect" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100"></select>
+        </div>
+
+        <div class="relative bg-black rounded-2xl overflow-hidden aspect-video flex items-center justify-center border border-slate-800">
+          <video id="webcamVideo" autoplay playsinline muted class="w-full h-full object-cover hidden scale-x-[-1]"></video>
+          <img id="espStreamImg" class="w-full h-full object-cover hidden" alt="ESP32-CAM Live Stream" />
+          <div id="cameraPlaceholder" class="text-center p-6 text-slate-500 text-sm">
+            <p class="font-semibold text-slate-300">Camera Inactive</p>
+            <p class="text-xs mt-1">Select <b>System Cam (AI)</b> and click <b>Start Webcam</b>, or switch to <b>ESP32-CAM</b> to connect your board stream.</p>
+          </div>
+          <div id="aiBadge" class="hidden absolute top-3 left-3 bg-slate-950/85 border border-teal-400/50 text-teal-300 text-xs px-3 py-1 rounded-full">AI Ready...</div>
+          <div id="liveGestureMeter" class="hidden absolute bottom-3 left-3 right-3 bg-slate-950/85 border border-slate-700 rounded-xl p-2.5 grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <div class="flex justify-between"><span class="text-slate-400">Eye Blink (Help)</span><span id="valBlink" class="text-amber-300 font-semibold">0%</span></div>
+              <div class="h-1.5 bg-slate-800 rounded mt-1 overflow-hidden"><div id="barBlink" class="h-full bg-amber-400 w-0"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span class="text-slate-400">Mouth Open (Water)</span><span id="valMouth" class="text-sky-300 font-semibold">0%</span></div>
+              <div class="h-1.5 bg-slate-800 rounded mt-1 overflow-hidden"><div id="barMouth" class="h-full bg-sky-400 w-0"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between"><span class="text-slate-400">Distress (Emergency)</span><span id="valDistress" class="text-rose-300 font-semibold">0%</span></div>
+              <div class="h-1.5 bg-slate-800 rounded mt-1 overflow-hidden"><div id="barDistress" class="h-full bg-rose-500 w-0"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button onclick="triggerCall('Need Water', 'NORMAL', 'Manual Backup', 'Manual')" class="py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-xs font-semibold">💧 Need Water</button>
+          <button onclick="triggerCall('Need Help', 'URGENT', 'Manual Backup', 'Manual')" class="py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-semibold">👁️ Need Help</button>
+          <button onclick="triggerCall('Restroom Assistance', 'NORMAL', 'Manual Backup', 'Manual')" class="py-2.5 rounded-xl bg-teal-500/15 hover:bg-teal-500/25 border border-teal-400/40 text-xs font-semibold">🚻 Restroom</button>
+          <button onclick="triggerCall('Need Assistance (Emergency)', 'EMERGENCY', 'Manual Backup', 'Manual')" class="py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/60 text-xs font-semibold">🚨 Emergency</button>
+        </div>
+      </div>
+
+      <!-- Alert Queue -->
+      <div class="lg:col-span-5 glass border border-indigo-500/20 rounded-3xl p-5 flex flex-col shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-white">Nurse Mobile Queue</h2>
+          <span id="alertCountBadge" class="text-xs px-3 py-1 rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/40 font-semibold">0 Active</span>
+        </div>
+        <div id="alertList" class="space-y-3 overflow-y-auto max-h-[560px] pr-1"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Hospital Bed View -->
+    <section id="tab-beds" class="hidden glass border border-slate-800 rounded-3xl p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">Hospital Ward &amp; Bed View</h2>
+          <p class="text-xs text-slate-400">Registered beds, patient details, assigned nurse, and live ring status.</p>
+        </div>
+      </div>
+      <div id="hospitalBedGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 3: Nurse & Patient Portal -->
+    <section id="tab-portal" class="hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="glass border border-teal-500/20 rounded-3xl p-5 space-y-4">
+        <h2 class="text-lg font-bold text-teal-300">Register Patient &amp; Assign Bed</h2>
+        <form id="patientForm" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Bed No. *</label>
+              <input id="pBedNo" type="text" required placeholder="e.g. Bed 104" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Ward</label>
+              <select id="pWard" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2">
+                <option>General Ward A</option><option>General Ward B</option><option>ICU</option><option>Private Room</option><option>Stroke Care Unit</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Patient Full Name *</label>
+            <input id="pName" type="text" required placeholder="Enter patient name" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Age</label>
+              <input id="pAge" type="number" min="0" max="120" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Gender</label>
+              <select id="pGender" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2">
+                <option>Male</option><option>Female</option><option>Other</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Medical Condition</label>
+            <input id="pCondition" type="text" placeholder="e.g. Stroke Recovery (Non-Verbal)" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Assign Nurse</label>
+            <select id="pNurseSelect" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2"></select>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-teal-500 hover:bg-teal-400 text-slate-950 rounded-xl font-bold text-sm">+ Register Patient</button>
+        </form>
+        <div id="patientList" class="space-y-2 max-h-60 overflow-y-auto pt-2 border-t border-slate-800"></div>
+      </div>
+
+      <div class="glass border border-indigo-500/20 rounded-3xl p-5 space-y-4">
+        <h2 class="text-lg font-bold text-indigo-300">Register Nurse</h2>
+        <form id="nurseForm" class="space-y-3 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">Nurse Full Name *</label>
+            <input id="nName" type="text" required placeholder="Enter nurse name" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Assigned Ward</label>
+              <select id="nWard" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2">
+                <option>General Ward A</option><option>General Ward B</option><option>ICU</option><option>Private Room</option><option>Stroke Care Unit</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Duty Shift</label>
+              <select id="nShift" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2">
+                <option>Morning</option><option>Evening</option><option>Night</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-slate-400 mb-1">Role</label>
+              <select id="nRole" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2">
+                <option>Staff Nurse</option><option>Senior Nurse</option><option>Ward In-Charge</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Phone</label>
+              <input id="nPhone" type="tel" placeholder="983200XXXX" class="w-full bg-slate-950/80 border border-slate-700 rounded-xl px-3 py-2" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-indigo-500 hover:bg-indigo-400 text-white rounded-xl font-bold text-sm">+ Register Nurse</button>
+        </form>
+        <div id="nurseList" class="space-y-2 max-h-60 overflow-y-auto pt-2 border-t border-slate-800"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Audit Logs -->
+    <section id="tab-logs" class="hidden glass border border-slate-800 rounded-3xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-white">Audit Logs</h2>
+        <button onclick="exportCSV()" class="px-3 py-1.5 bg-teal-500 text-slate-950 rounded-xl text-xs font-bold">Export CSV</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead><tr class="border-b border-slate-800 text-slate-400"><th class="py-2 pr-4">Time</th><th class="py-2 pr-4">Event</th><th class="py-2">Detail</th></tr></thead>
+          <tbody id="logsTableBody" class="divide-y divide-slate-800/60"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="glass border-t border-slate-800/80 px-6 py-4 text-center text-xs text-slate-400">
+    GMSSS CHOTA SAMDONG, SORENG DISTRICT, SIKKIM • SILENT NURSE CALL SYSTEM
+  </footer>
+
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    let nurses = JSON.parse(localStorage.getItem('sncs_nurses') || '[]');
+    let patients = JSON.parse(localStorage.getItem('sncs_patients') || '[]');
+    let alerts = JSON.parse(localStorage.getItem('sncs_alerts') || '[]');
+    let logs = JSON.parse(localStorage.getItem('sncs_logs') || '[]');
+    let knownAlertIds = new Set(alerts.map(a => a.id));
+
+    let ringEnabled = false;
+    let ringInterval = null;
+    let audioCtx = null;
+    let activeRingingAlertId = null;
+
+    function startNurseRing(alertItem) {
+      activeRingingAlertId = alertItem.id;
+      document.getElementById('stopRingBtn').classList.remove('hidden');
+      document.getElementById('modalPriority').textContent = alertItem.priority;
+      document.getElementById('modalTitle').textContent = alertItem.type;
+      document.getElementById('modalBed').textContent = alertItem.room;
+      document.getElementById('modalPatient').textContent = `Patient: ${alertItem.patient} • Nurse: ${alertItem.nurse || 'Unassigned'}`;
+      document.getElementById('modalConfidence').textContent = alertItem.confidence ? `Source: ${alertItem.source} • ${alertItem.confidence}` : `Source: ${alertItem.source}`;
+      document.getElementById('incomingCallModal').classList.remove('hidden');
+
+      if (navigator.vibrate) {
+        navigator.vibrate([400, 200, 400, 200, 600]);
+      }
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        navigator.serviceWorker?.ready.then(reg => {
+          reg.showNotification(`Nurse Call: ${alertItem.room}`, {
+            body: `${alertItem.priority} — ${alertItem.type} (${alertItem.patient})`,
+            vibrate: [400, 200, 400],
+            tag: alertItem.id,
+            renotify: true
+          });
+        }).catch(() => {});
+      }
+
+      if (!ringEnabled) return;
+      stopRingToneOnly();
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const playPattern = () => {
+          const now = audioCtx.currentTime;
+          const freqs = alertItem.priority === 'EMERGENCY' ? [880, 1174, 880] : [587, 784];
+          freqs.forEach((f, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + i * 0.16);
+            gain.gain.setValueAtTime(0.18, now + i * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.15);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + i * 0.16);
+            osc.stop(now + i * 0.16 + 0.16);
+          });
+        };
+        playPattern();
+        ringInterval = setInterval(playPattern, 1400);
+      } catch (_) {}
+    }
+
+    function stopRingToneOnly() {
+      if (ringInterval) { clearInterval(ringInterval); ringInterval = null; }
+      if (navigator.vibrate) navigator.vibrate(0);
+    }
+
+    function stopAllRinging() {
+      stopRingToneOnly();
+      document.getElementById('incomingCallModal').classList.add('hidden');
+      document.getElementById('stopRingBtn').classList.add('hidden');
+      activeRingingAlertId = null;
+    }
+
+    document.getElementById('enableRingBtn').addEventListener('click', async (e) => {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        ringEnabled = true;
+        e.target.textContent = '🔔 Nurse Ring: ACTIVE';
+        e.target.classList.remove('ring-glow');
+      } catch (_) {}
+    });
+
+    document.getElementById('stopRingBtn').addEventListener('click', stopAllRinging);
+    document.getElementById('modalSilenceBtn').addEventListener('click', stopAllRinging);
+    document.getElementById('modalAckBtn').addEventListener('click', async () => {
+      const id = activeRingingAlertId;
+      stopAllRinging();
+      if (id) await updateStatus(id, 'ACKNOWLEDGED');
+    });
+
+    document.getElementById('notifyPermBtn').addEventListener('click', async () => {
+      if (!('Notification' in window)) return alert('Notifications not supported on this browser.');
+      const perm = await Notification.requestPermission();
+      alert('Notification permission: ' + perm);
+    });
+
+    window.triggerCall = triggerCall;
+    window.updateStatus = updateStatus;
+    window.deletePatient = deletePatient;
+    window.deleteNurse = deleteNurse;
+    window.exportCSV = exportCSV;
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const t = btn.dataset.tab;
+        ['monitor', 'beds', 'portal', 'logs'].forEach(id => {
+          document.getElementById('tab-' + id).classList.toggle('hidden', id !== t);
+        });
+        if (t === 'beds') renderHospitalBeds();
+        if (t === 'portal') { renderPatients(); renderNurses(); }
+        if (t === 'logs') renderLogs();
+      });
+    });
+
+    async function syncAll() {
+      try {
+        const [rN, rP, rA, rL] = await Promise.all([
+          fetch('/api/nurses'), fetch('/api/patients'), fetch('/api/alerts'), fetch('/api/logs')
+        ]);
+        if (rN.ok) { nurses = await rN.json(); localStorage.setItem('sncs_nurses', JSON.stringify(nurses)); }
+        if (rP.ok) { patients = await rP.json(); localStorage.setItem('sncs_patients', JSON.stringify(patients)); }
+        if (rA.ok) {
+          const serverAlerts = await rA.json();
+          for (const item of serverAlerts) {
+            if (!knownAlertIds.has(item.id) && item.status === 'PENDING') {
+              knownAlertIds.add(item.id);
+              startNurseRing(item);
+            }
+          }
+          alerts = serverAlerts;
+          localStorage.setItem('sncs_alerts', JSON.stringify(alerts));
+        }
+        if (rL.ok) { logs = await rL.json(); localStorage.setItem('sncs_logs', JSON.stringify(logs)); }
+      } catch (_) {}
+      populateSelects();
+      renderAlerts();
+      renderHospitalBeds();
+      renderPatients();
+      renderNurses();
+    }
+
+    function populateSelects() {
+      const bedSel = document.getElementById('activeBedSelect');
+      const prev = bedSel.value;
+      bedSel.innerHTML = patients.length
+        ? patients.map(p => `<option value="${p.bedNo}">${p.bedNo} — ${p.name} (${p.ward})</option>`).join('')
+        : '<option value="Bed 101">Bed 101 — General Ward A</option>';
+      if (prev) bedSel.value = prev;
+
+      const nurseSel = document.getElementById('pNurseSelect');
+      nurseSel.innerHTML = nurses.length
+        ? nurses.map(n => `<option value="${n.id}">${n.name} (${n.ward} • ${n.shift})</option>`).join('')
+        : '<option value="">Unassigned</option>';
+    }
+
+    document.getElementById('patientForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await fetch('/api/patients', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bedNo: document.getElementById('pBedNo').value.trim(),
+          ward: document.getElementById('pWard').value,
+          name: document.getElementById('pName').value.trim(),
+          age: document.getElementById('pAge').value,
+          gender: document.getElementById('pGender').value,
+          condition: document.getElementById('pCondition').value.trim(),
+          nurseId: document.getElementById('pNurseSelect').value
+        })
+      }).catch(() => {});
+      e.target.reset();
+      await syncAll();
+    });
+
+    async function deletePatient(id) {
+      await fetch('/api/patients/' + id, { method: 'DELETE' }).catch(() => {});
+      await syncAll();
+    }
+
+    document.getElementById('nurseForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await fetch('/api/nurses', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: document.getElementById('nName').value.trim(),
+          ward: document.getElementById('nWard').value,
+          shift: document.getElementById('nShift').value,
+          role: document.getElementById('nRole').value,
+          phone: document.getElementById('nPhone').value.trim()
+        })
+      }).catch(() => {});
+      e.target.reset();
+      await syncAll();
+    });
+
+    async function deleteNurse(id) {
+      await fetch('/api/nurses/' + id, { method: 'DELETE' }).catch(() => {});
+      await syncAll();
+    }
+
+    function renderPatients() {
+      const el = document.getElementById('patientList');
+      el.innerHTML = patients.map(p => `
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
+          <div><b class="text-white">${p.bedNo}</b> • ${p.name} <span class="text-slate-400">(${p.ward} • Nurse: ${p.nurseName})</span></div>
+          <button onclick="deletePatient('${p.id}')" class="px-2 py-1 rounded bg-rose-950 text-rose-300 text-[10px]">Discharge</button>
+        </div>
+      `).join('');
+    }
+
+    function renderNurses() {
+      const el = document.getElementById('nurseList');
+      el.innerHTML = nurses.map(n => `
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 flex items-center justify-between text-xs">
+          <div><b class="text-white">${n.name}</b> • <span class="text-indigo-300">${n.role}</span> <span class="text-slate-400">(${n.ward} • ${n.shift})</span></div>
+          <button onclick="deleteNurse('${n.id}')" class="px-2 py-1 rounded bg-slate-800 text-slate-300 text-[10px]">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    function renderHospitalBeds() {
+      const grid = document.getElementById('hospitalBedGrid');
+      grid.innerHTML = patients.map(p => {
+        const active = alerts.find(a => a.status !== 'RESOLVED' && a.bedNo === p.bedNo);
+        const cls = active?.priority === 'EMERGENCY' ? 'border-rose-500 bg-rose-950/30'
+          : active ? 'border-amber-400 bg-amber-950/20'
+          : 'border-slate-800 bg-slate-950/70';
+        return `
+          <div class="rounded-2xl border p-4 space-y-1.5 ${cls}">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white">🛏️ ${p.bedNo}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${active ? 'bg-rose-600 text-white' : 'bg-emerald-500/20 text-emerald-300'}">${active ? 'RINGING' : 'STABLE'}</span>
+            </div>
+            <p class="text-xs text-teal-300">${p.ward}</p>
+            <p class="text-xs text-slate-200"><b>Patient:</b> ${p.name} (${p.age || '-'} / ${p.gender})</p>
+            <p class="text-xs text-slate-400"><b>Nurse:</b> ${p.nurseName}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function triggerCall(type, priority, source, confidence) {
+      const bedNo = document.getElementById('activeBedSelect').value;
+      const p = patients.find(x => x.bedNo === bedNo) || patients[0];
+      const payload = {
+        bedNo: p ? p.bedNo : 'Bed 101',
+        room: p ? `${p.bedNo} - ${p.ward}` : 'Bed 101 - General Ward A',
+        patient: p ? p.name : 'Non-Verbal Patient',
+        type, priority, source, confidence
+      };
+      try {
+        const res = await fetch('/api/alerts', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const created = await res.json();
+          knownAlertIds.add(created.id);
+          startNurseRing(created);
+        }
+      } catch (_) {
+        const localAlert = { id: 'LOCAL-' + Date.now(), ...payload, nurse: p?.nurseName || 'Unassigned', status: 'PENDING', timestamp: new Date().toISOString() };
+        alerts.unshift(localAlert);
+        startNurseRing(localAlert);
+      }
+      renderAlerts();
+      renderHospitalBeds();
+    }
+
+    async function updateStatus(id, status) {
+      if (id === activeRingingAlertId) stopAllRinging();
+      await fetch('/api/alerts/' + id, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status })
+      }).catch(() => {});
+      await syncAll();
+    }
+
+    function renderAlerts() {
+      const list = document.getElementById('alertList');
+      const active = alerts.filter(a => a.status !== 'RESOLVED');
+      document.getElementById('alertCountBadge').textContent = `${active.length} Active`;
+      if (!alerts.length) {
+        list.innerHTML = '<p class="text-xs text-slate-500 text-center py-10">No alerts yet. Enable Nurse Phone Ring and test a gesture.</p>';
+        return;
+      }
+      list.innerHTML = alerts.slice(0, 20).map(a => `
+        <div class="bg-slate-950/80 rounded-2xl p-3.5 border ${a.status === 'PENDING' ? 'border-rose-500/60' : 'border-slate-800'}">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <p class="text-sm font-bold text-white">${a.type}</p>
+              <p class="text-xs text-slate-400">${a.room} • ${a.patient}</p>
+              <p class="text-[11px] text-teal-300">Nurse: ${a.nurse || 'Unassigned'} • ${a.source}</p>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${a.priority === 'EMERGENCY' ? 'bg-rose-600 text-white' : 'bg-amber-500/20 text-amber-300'}">${a.priority}</span>
+          </div>
+          <div class="flex gap-2 mt-3">
+            ${a.status === 'PENDING' ? `<button onclick="updateStatus('${a.id}','ACKNOWLEDGED')" class="flex-1 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold">Acknowledge</button>` : ''}
+            ${a.status !== 'RESOLVED' ? `<button onclick="updateStatus('${a.id}','RESOLVED')" class="flex-1 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-semibold">Resolve</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderLogs() {
+      const body = document.getElementById('logsTableBody');
+      body.innerHTML = logs.map(l => `
+        <tr><td class="py-2 pr-4 text-slate-400">${new Date(l.time).toLocaleTimeString()}</td><td class="py-2 pr-4 text-teal-300 font-semibold">${l.event}</td><td class="py-2 text-slate-300">${l.detail}</td></tr>
+      `).join('');
+    }
+
+    function exportCSV() {
+      const csv = [['Time','Event','Detail'], ...logs.map(l => [l.time,l.event,l.detail])].map(r => r.map(x => `"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'silent_nurse_call_logs.csv';
+      a.click();
+    }
+
+    // Dual Camera Switcher (System Cam AI vs ESP32-CAM)
+    const video = document.getElementById('webcamVideo');
+    const espImg = document.getElementById('espStreamImg');
+    const espInput = document.getElementById('espStreamInput');
+    const connectEspBtn = document.getElementById('connectEspBtn');
+    const modeWebcamBtn = document.getElementById('modeWebcamBtn');
+    const modeEspBtn = document.getElementById('modeEspBtn');
+    const startWebcamBtn = document.getElementById('startWebcamBtn');
+    const placeholder = document.getElementById('cameraPlaceholder');
+    const aiBadge = document.getElementById('aiBadge');
+    const meter = document.getElementById('liveGestureMeter');
+    const barBlink = document.getElementById('barBlink');
+    const barMouth = document.getElementById('barMouth');
+    const barDistress = document.getElementById('barDistress');
+    const valBlink = document.getElementById('valBlink');
+    const valMouth = document.getElementById('valMouth');
+    const valDistress = document.getElementById('valDistress');
+    let faceLandmarker = null, streamActive = false, lastTrigger = 0;
+    let blinkFrames = 0, mouthFrames = 0, distressFrames = 0;
+
+    function setCameraMode(mode) {
+      stopCamera();
+      const isEsp = mode === 'esp';
+      espInput.classList.toggle('hidden', !isEsp);
+      connectEspBtn.classList.toggle('hidden', !isEsp);
+      startWebcamBtn.classList.toggle('hidden', isEsp);
+      modeEspBtn.className = isEsp
+        ? 'px-3 py-1.5 rounded-xl bg-indigo-500 text-white text-xs font-bold'
+        : 'px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold';
+      modeWebcamBtn.className = !isEsp
+        ? 'px-3 py-1.5 rounded-xl bg-teal-500 text-slate-950 text-xs font-bold'
+        : 'px-3 py-1.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold';
+    }
+
+    modeWebcamBtn.addEventListener('click', () => setCameraMode('webcam'));
+    modeEspBtn.addEventListener('click', () => setCameraMode('esp'));
+
+    connectEspBtn.addEventListener('click', () => {
+      const url = espInput.value.trim();
+      if (!url) return alert('Please enter your ESP32-CAM stream URL (e.g. http://<ESP-IP>:81/stream).');
+      stopCamera();
+      espImg.src = url;
+      espImg.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+      aiBadge.classList.remove('hidden');
+      aiBadge.textContent = 'ESP32-CAM Stream Connected';
+    });
+
+    async function ensureModel() {
+      if (faceLandmarker) return;
+      aiBadge.textContent = 'Loading MediaPipe Face Landmarker...';
+      const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task", delegate: "GPU" },
+        outputFaceBlendshapes: true, runningMode: "VIDEO", numFaces: 1
+      });
+    }
+
+    startWebcamBtn.addEventListener('click', async () => {
+      try {
+        stopCamera();
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+        video.srcObject = stream;
+        video.classList.remove('hidden'); placeholder.classList.add('hidden');
+        aiBadge.classList.remove('hidden'); meter.classList.remove('hidden');
+        streamActive = true;
+        await ensureModel();
+        aiBadge.textContent = 'AI Active: Monitoring Facial Gestures';
+        loop();
+      } catch (_) { alert('Please allow webcam access.'); }
+    });
+
+    document.getElementById('stopCameraBtn').addEventListener('click', stopCamera);
+    function stopCamera() {
+      streamActive = false;
+      video.srcObject?.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+      video.classList.add('hidden');
+      espImg.classList.add('hidden');
+      espImg.src = '';
+      placeholder.classList.remove('hidden');
+      aiBadge.classList.add('hidden');
+      meter.classList.add('hidden');
+    }
+
+    function score(bs, name) { return bs.find(b => b.categoryName === name)?.score || 0; }
+    function loop() {
+      if (!streamActive || !faceLandmarker) return;
+      if (video.readyState >= 2) {
+        const res = faceLandmarker.detectForVideo(video, performance.now());
+        if (res.faceBlendshapes?.[0]) {
+          const bs = res.faceBlendshapes[0].categories;
+          const blink = (score(bs,'eyeBlinkLeft') + score(bs,'eyeBlinkRight')) / 2;
+          const mouth = score(bs,'jawOpen');
+          const distress = (score(bs,'browDownLeft') + score(bs,'browDownRight')) / 2;
+
+          const bPct = Math.min(100, Math.round(blink * 100));
+          const mPct = Math.min(100, Math.round(mouth * 100));
+          const dPct = Math.min(100, Math.round(distress * 100));
+
+          barBlink.style.width = bPct + '%';
+          barMouth.style.width = mPct + '%';
+          barDistress.style.width = dPct + '%';
+          valBlink.textContent = bPct + '%';
+          valMouth.textContent = mPct + '%';
+          valDistress.textContent = dPct + '%';
+
+          blinkFrames = blink > 0.55 ? blinkFrames + 1 : 0;
+          mouthFrames = mouth > 0.45 ? mouthFrames + 1 : 0;
+          distressFrames = distress > 0.5 ? distressFrames + 1 : 0;
+
+          const now = Date.now();
+          if (now - lastTrigger > 6000) {
+            if (distressFrames >= 16) {
+              lastTrigger = now; distressFrames = 0;
+              triggerCall('Need Assistance (Distress)', 'EMERGENCY', 'MediaPipe AI', `${dPct}%`);
+            } else if (mouthFrames >= 16) {
+              lastTrigger = now; mouthFrames = 0;
+              triggerCall('Need Water', 'NORMAL', 'MediaPipe AI', `${mPct}%`);
+            } else if (blinkFrames >= 16) {
+              lastTrigger = now; blinkFrames = 0;
+              triggerCall('Need Help', 'URGENT', 'MediaPipe AI', `${bPct}%`);
+            }
+          }
+        }
+      }
+      requestAnimationFrame(loop);
+    }
+
+    syncAll();
+    setInterval(syncAll, 3000);
+  </script>
+</body>
+</html>
